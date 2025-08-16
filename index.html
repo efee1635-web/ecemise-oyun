@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ece’nin Gönlünü Alma</title>
+<style>
+  :root{
+    --bg:#ffd6e3;      /* açık pembe */
+    --ink:#222;
+    --card:#fff;
+    --accent:#ff8ab3;  /* ilerleme ve sevgi barları */
+    --accent2:#ffc107; /* seçenek hover */
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family: system-ui, -apple-system, Arial, sans-serif;
+    color:var(--ink); background:var(--bg);
+  }
+  .wrap{
+    max-width: 900px; margin: 0 auto; padding: 12px 12px 120px;
+  }
+  header{
+    position: sticky; top: 0; z-index: 10;
+    background: var(--bg); padding: 8px 0 4px; border-bottom: 2px solid rgba(0,0,0,.06);
+  }
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+  .pill{
+    flex:1; background:var(--card); border:1px solid rgba(0,0,0,.08); border-radius:999px; padding:8px 10px;
+  }
+  .bar{
+    height:12px; background:#f0eef2; border-radius:999px; overflow:hidden;
+  }
+  .fill{
+    height:100%; width:0%;
+    background: linear-gradient(90deg,var(--accent),#ff5d9e);
+    transition: width .35s ease;
+  }
+  .meter-label{font-size:12px; opacity:.7; margin-top:4px; display:flex; justify-content:space-between}
+  .card{
+    background:var(--card); border:1px solid rgba(0,0,0,.08);
+    border-radius:16px; padding:16px; box-shadow: 0 4px 18px rgba(0,0,0,.06);
+  }
+  .story{
+    font-size:18px; line-height:1.45;
+  }
+  .scene-id{font-size:12px; opacity:.6; margin-bottom:6px}
+  .choices{ display:grid; gap:8px; margin-top:12px }
+  .btn{
+    border:2px solid rgba(0,0,0,.12);
+    background:#fff; border-radius:12px; padding:12px 14px;
+    font-weight:700; cursor:pointer; text-align:center;
+    transition: transform .05s ease, background .2s ease, border-color .2s ease;
+  }
+  .btn:hover{ background:var(--accent2); border-color:#0001 }
+  .btn:active{ transform: scale(.98) }
+  .footer{
+    position: fixed; left:0; right:0; bottom:0; background:var(--bg);
+    border-top:2px solid rgba(0,0,0,.06); padding:10px 12px;
+  }
+  .mini{
+    font-size:12px; opacity:.6; text-align:center; margin-top:6px;
+  }
+  .ending{
+    text-align:center; padding:18px; border-radius:16px; margin-top:10px;
+  }
+  .good{ background:#e6ffef; border:1px solid #b7f5c8 }
+  .mid{  background:#fff9e6; border:1px solid #ffe39a }
+  .bad{  background:#ffe6e6; border:1px solid #ffb3b3 }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="row">
+        <div class="pill">
+          <div class="meter-label"><span>İlerleme</span><span id="progressText">0%</span></div>
+          <div class="bar"><div id="progressFill" class="fill"></div></div>
+        </div>
+        <div class="pill" style="min-width:240px">
+          <div class="meter-label"><span>Sevgi Puanı</span><span id="loveText">0</span></div>
+          <div class="bar"><div id="loveFill" class="fill"></div></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="card">
+      <div class="scene-id" id="sceneId">Sahne 1</div>
+      <div class="story" id="storyText"></div>
+      <div class="choices" id="choices"></div>
+      <div id="endingBox"></div>
+    </main>
+
+    <div class="mini">İpucu: Nazik, samimi ve tutarlı seçimler Sevgi Puanını artırır. Acele edip bencil davranmak düşürür.</div>
+  </div>
+
+  <div class="footer">
+    <div class="row">
+      <button class="btn" id="btnRestart" style="flex:1">Yeniden Başlat</button>
+      <button class="btn" id="btnBack" style="min-width:160px">Geri</button>
+    </div>
+  </div>
+
+<script>
+/* =========================
+   OYUN DURUMU
+========================= */
+let love = 0;           // Sevgi Puanı
+let visited = [];       // Geri alabilmek için tarihçe
+let current = "giris";  // aktif sahne id
+const totalPlayableScenes = 33; // final düğümleri hariç yaklaşık sahne sayısı
+
+/* =========================
+   SAHNE VERİSİ
+   each: id, text, choices:[{label,to,delta}]
+========================= */
+const S = {
+  /* Bölüm 1: İlk Karşılaşma */
+  giris: {
+    text: "Okul çıkışı hafif bir rüzgâr esiyor. Ece uzakta seni fark edip gülümsüyor. Kalbin hızlanıyor.",
+    choices: [
+      {label:"Sakin bir gülümsemeyle selam ver.", to:"ilk_muikro", delta:+2},
+      {label:"El salla, yanına doğru yürü.", to:"ilk_yuru", delta:+1},
+      {label:"Görmezden gel ve telefonu çıkar.", to:"ilk_soguk", delta:-3},
+    ]
+  },
+  ilk_muikro:{
+    text:"“Merhaba Ece.” Ses tonun yumuşak, bakışların sıcak. Ece de yakınlaşıyor: “Bugün nasılsın?”",
+    choices:[
+      {label:"“İyiyim, sen nasılsın? Bir kahve içer miyiz?”", to:"kahve_teklifi", delta:+2},
+      {label:"“Biraz yorgunum ama seni görünce geçti.”", to:"iltifat_dengeli", delta:+1},
+      {label:"“İyiyim, önemli değil.” Konuyu kapat.", to:"konu_kapat", delta:-1},
+    ]
+  },
+  ilk_yuru:{
+    text:"Adımların aynı ritme giriyor. Ece: “Bugün derste projeni beğendim.”",
+    choices:[
+      {label:"“Teşekkür ederim, birlikte bir şeyler karıştıralım mı?”", to:"proje_birlikte", delta:+2},
+      {label:"“Sen olmasan olmazdı.” (Takdir et)", to:"iltifat_dengeli", delta:+1},
+      {label:"“Ben tek başıma yaptım.” (Ukala)", to:"ukala", delta:-3},
+    ]
+  },
+  ilk_soguk:{
+    text:"Ece bir an duraksıyor. Uzaklaşacak gibi. İçinde ‘keşke’ sesi beliriyor.",
+    choices:[
+      {label:"Toparlan ve özür dile: “Gözüm dalmış.”", to:"ozur", delta:+2},
+      {label:"Sustuğun hâli sürdür.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+
+  /* Bölüm 2: Kahve ve Sohbet */
+  kahve_teklifi:{
+    text:"Yakındaki küçük kafeye geçiyorsunuz. Tarçın kokusu, loş ışık… Ece: “Seni dinliyorum.”",
+    choices:[
+      {label:"Onu konuştur: hobileri, neleri sevdiği?", to:"onu_dinle", delta:+2},
+      {label:"Hemen kendi başarılarından bahset.", to:"ben_ben", delta:-2},
+      {label:"Küçük, samimi bir espri yap.", to:"nazik_espri", delta:+1},
+    ]
+  },
+  iltifat_dengeli:{
+    text:"Ece’nin yanaklarına sıcak bir pembelik yayılıyor. “Ne güzel söyledin.”",
+    choices:[
+      {label:"Bu akşam yürüyüş öner.", to:"yuruyus_teklif", delta:+2},
+      {label:"Ders notlarında ona yardım teklif et.", to:"yardim_teklif", delta:+1},
+    ]
+  },
+  konu_kapat:{
+    text:"Konuşma tadında ilerlemiyor. Ece biraz içine kapanıyor.",
+    choices:[
+      {label:"Açıkça sor: “Seni daha iyi tanımak isterim.”", to:"acik_davet", delta:+2},
+      {label:"Konuyu hava durumuna saptır.", to:"sikici", delta:-1},
+    ]
+  },
+  proje_birlikte:{
+    text:"Ece: “Birlikte çalışmak güzel olur.” Bir masa ayarlıyorsunuz.",
+    choices:[
+      {label:"Onu parlatan bir görev ver ve takdir et.", to:"onu_parlat", delta:+2},
+      {label:"Kontrolü tamamen al, söz hakkı bırakma.", to:"kontrol_manyagi", delta:-3},
+    ]
+  },
+  ukala:{
+    text:"Cümle havada asılı kalıyor. Ece’nin kaşları çatılıyor.",
+    choices:[
+      {label:"Geri adım at ve özür dile.", to:"ozur", delta:+2},
+      {label:"Üstünlük yarışına gir.", to:"mesafe_artar", delta:-3},
+    ]
+  },
+  ozur:{
+    text:"“Kusura bakma, düşüncesiz davrandım.” Ece derin bir nefes alıyor. “Önemli değil.”",
+    choices:[
+      {label:"Konu aç: “Bir kahve?”", to:"kahve_teklifi", delta:+1},
+      {label:"“Seni gerçekten dinlemek istiyorum.”", to:"onu_dinle", delta:+2},
+    ]
+  },
+  mesafe_artar:{
+    text:"Araya görünmez bir duvar örülüyor. Şansı çevirmek istiyorsan şefkatli olmalısın.",
+    choices:[
+      {label:"“Seni kırmak istemem.” de ve yumuşat.", to:"ozur", delta:+2},
+      {label:"Aynı tavrı sürdür.", to:"kotu_sona_yol", delta:-3},
+    ]
+  },
+
+  onu_dinle:{
+    text:"Ece kitaplardan, müzikten, sahil yürüyüşlerinden bahsediyor. Sen sadece dinlemiyorsun; merak ediyorsun.",
+    choices:[
+      {label:"Aynı müzikten bir liste yapıp paylaşmayı öner.", to:"calma_listesi", delta:+2},
+      {label:"Sözünü kesip kendi zevkini dayat.", to:"ben_ben", delta:-2},
+    ]
+  },
+  ben_ben:{
+    text:"Cümleler ‘ben’ ile çoğalıyor. Ece’nin bakışları dalıyor.",
+    choices:[
+      {label:"Toparlan: “Peki sen?” diye sor.", to:"onu_dinle", delta:+2},
+      {label:"Anlatmaya devam et.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  nazik_espri:{
+    text:"Ece kahkaha atıyor. “İyiymiş.” Gerginlik dağılıyor.",
+    choices:[
+      {label:"Devamında güzel bir anı paylaş.", to:"anini_paylas", delta:+1},
+      {label:"Abartıp dalga geçmeye başla.", to:"kaba_saka", delta:-2},
+    ]
+  },
+  yuruyus_teklif:{
+    text:"Gün batımına yakın sahile gidiyorsunuz. Dalgaların sesi konuşmanıza ritim tutuyor.",
+    choices:[
+      {label:"Papatya toplayıp küçük bir jest yap.", to:"kucuk_jest", delta:+2},
+      {label:"Telefonla uğraş, dalgaların önüne bak.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  yardim_teklif:{
+    text:"Beraber notlara bakıyorsunuz. Ece kendini güvende hissediyor.",
+    choices:[
+      {label:"Onu yüreklendir, güçlü yanlarını söyle.", to:"onu_parlat", delta:+2},
+      {label:"Eksiklerini yüzüne vur.", to:"kaba_elestiri", delta:-3},
+    ]
+  },
+  acik_davet:{
+    text:"Açık ve dürüstsün. Ece nazikçe gülümsüyor: “Deneriz.”",
+    choices:[
+      {label:"Kısa bir yürüyüş öner.", to:"yuruyus_teklif", delta:+1},
+      {label:"Birlikte kahve planı yap.", to:"kahve_teklifi", delta:+1},
+    ]
+  },
+  sikici:{
+    text:"Sohbet sönümleniyor. Bu akışı sen canlandırmalısın.",
+    choices:[
+      {label:"Dürüstçe hislerini söyle.", to:"duygunu_ac", delta:+2},
+      {label:"Sessiz kalmaya devam et.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  onu_parlat:{
+    text:"“Bu kısmı sen harika yaparsın.” diyorsun. Gözleri parlıyor.",
+    choices:[
+      {label:"Küçük kutlama öner: sıcak çikolata.", to:"kutlama", delta:+2},
+      {label:"‘Normal iş’ deyip geç.", to:"sogut", delta:-1},
+    ]
+  },
+  kontrol_manyagi:{
+    text:"Her şeye karışman onu geriyor.",
+    choices:[
+      {label:"Geri çekil ve dinle.", to:"onu_dinle", delta:+2},
+      {label:"Daha da bastır.", to:"mesafe_artar", delta:-3},
+    ]
+  },
+  kaba_saka:{
+    text:"Şaka sınırı aşınca mimikleri düşüyor.",
+    choices:[
+      {label:"Hemen özür dile.", to:"ozur", delta:+2},
+      {label:"“Abartma ya.” de.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  anini_paylas:{
+    text:"Paylaştığın anı samimi. Ece dikkatle dinliyor.",
+    choices:[
+      {label:"Onun anısını iste.", to:"onu_dinle", delta:+1},
+      {label:"Konuyu hızla değiştir.", to:"sogut", delta:-1},
+    ]
+  },
+  kucuk_jest:{
+    text:"Küçük bir papatya demeti… Sözsüz bir tebessüm. Kalpler ısınıyor.",
+    choices:[
+      {label:"“Senden hoşlanıyorum.” de (yumuşak).", to:"duygunu_ac", delta:+3},
+      {label:"Hiçbir şey deme, yürümeye devam et.", to:"sessiz_yuruyus", delta:+1},
+    ]
+  },
+  kaba_elestiri:{
+    text:"Kelimelerinin tonu kırıcı oluyor.",
+    choices:[
+      {label:"Toparla ve telafi et.", to:"ozur", delta:+2},
+      {label:"Üstüne git.", to:"kotu_sona_yol", delta:-3},
+    ]
+  },
+  sogut:{
+    text:"Aradaki sıcaklık biraz azalıyor.",
+    choices:[
+      {label:"Nazik bir iltifatla toparla.", to:"iltifat_dengeli", delta:+1},
+      {label:"Uzaklaş.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  duygunu_ac:{
+    text:"Sözlerin dürüst. Ece bir an duruyor, sonra gülümsüyor: “Bunu duymak güzeldi.”",
+    choices:[
+      {label:"Onu dinlemeye devam et.", to:"onu_dinle", delta:+2},
+      {label:"Hemen büyük planlar yap.", to:"aceleci", delta:-1},
+    ]
+  },
+  sessiz_yuruyus:{
+    text:"Sessizlik bu kez huzurlu. Adımlarınız eşleniyor.",
+    choices:[
+      {label:"Sıcacık bir sahil çayı ısmarla.", to:"kutlama", delta:+2},
+      {label:"Erken vedalaş.", to:"erken_veda", delta:-1},
+    ]
+  },
+  calma_listesi:{
+    text:"Ortak çalma listesi fikri Ece’yi heyecanlandırıyor.",
+    choices:[
+      {label:"Beraber dinleyin ve yorumlayın.", to:"beraber_dinle", delta:+2},
+      {label:"Sadece link at, geç.", to:"sogut", delta:-1},
+    ]
+  },
+  kutlama:{
+    text:"Küçük bir kutlama büyük bir yakınlık getiriyor.",
+    choices:[
+      {label:"Günün en güzel anını ona sor.", to:"onu_dinle", delta:+2},
+      {label:"Konuyu kendine çevir.", to:"ben_ben", delta:-2},
+    ]
+  },
+  aceleci:{
+    text:"Hız biraz ürkütücü gelebilir; denge önemli.",
+    choices:[
+      {label:"Rahatlat: “Yavaş yavaş.”", to:"denge", delta:+2},
+      {label:"Birlikte tatil planı çıkar (!).", to:"mesafe_artar", delta:-3},
+    ]
+  },
+  denge:{
+    text:"“Acele yok. Seni tanımak istiyorum.” Ece içten bir rahatlama yaşıyor.",
+    choices:[
+      {label:"Birlikte yürüyüş ve sohbet.", to:"yuruyus_derin", delta:+2},
+      {label:"Bir film öner.", to:"film_gecesi", delta:+1},
+    ]
+  },
+  beraber_dinle:{
+    text:"Parçalar akıyor, sözler ve anılar birbirine karışıyor.",
+    choices:[
+      {label:"Şarkı sözleri üzerinden duygunu anlat.", to:"duygunu_ac", delta:+2},
+      {label:"Sadece kafa sallayıp geç.", to:"sogut", delta:-1},
+    ]
+  },
+  yuruyus_derin:{
+    text:"Derin konulara dalıyorsunuz: hayaller, korkular, küçük sevinçler.",
+    choices:[
+      {label:"Onu cesaretlendir.", to:"onu_parlat", delta:+2},
+      {label:"Kendini üstün göster.", to:"ukala", delta:-3},
+    ]
+  },
+  film_gecesi:{
+    text:"Sade bir film gecesi planı. Ece: “Olur.”",
+    choices:[
+      {label:"Onun sevdiği türden seç.", to:"onu_dinle", delta:+2},
+      {label:"Sadece kendi türünü dayat.", to:"ben_ben", delta:-2},
+    ]
+  },
+  erken_veda:{
+    text:"Gün güzel bitti ama daha fazlası için cesaret gerek.",
+    choices:[
+      {label:"Kısa bir mesajla teşekkür et.", to:"nazik_mesaj", delta:+1},
+      {label:"Hiç arama.", to:"mesafe_artar", delta:-2},
+    ]
+  },
+  nazik_mesaj:{
+    text:"Nazik mesajın gülümsetiyor. Bağ güçleniyor.",
+    choices:[
+      {label:"Ertesi gün kahve.", to:"kahve_teklifi", delta:+1},
+      {label:"Parka davet.", to:"yuruyus_teklif", delta:+1},
+    ]
+  },
+  konu_kopar:{
+    text:"Sohbet koptu gibi.",
+    choices:[
+      {label:"Şefkatli bir soru sor.", to:"onu_dinle", delta:+2},
+      {label:"Gündemi değiştir.", to:"sogut", delta:-1},
+    ]
+  },
+
+  /* Sonlara giden yol (eşiklere göre) */
+  denge_son:{
+    text:"Artık birbirinizi anlıyorsunuz. Sözler daha az, gülümsemeler daha çok.",
+    choices:[
+      {label:"Duygularını itiraf et ve bir plan yap.", to:"final_kapi", delta:+2},
+      {label:"Biraz daha zaman iste.", to:"denge", delta:+1},
+    ]
+  },
+
+  /* Kötüye giden koridor */
+  kotu_sona_yol:{
+    text:"Araya mesafe giriyor. Onarmak istersen hâlâ şans var.",
+    choices:[
+      {label:"Geri dön ve özür dile.", to:"ozur", delta:+2},
+      {label:"Bırak gitsin.", to:"final_kotu", delta:-2},
+    ]
+  },
+
+  /* Finale giden kapı — burada Sevgi Puanına göre 3 ayrı son gösteriyoruz */
+  final_kapi:{
+    text:"Gün batımı… Sözcükler boğazında ama kalbin net. Şimdi bir son seçimi yok; hislerin konuşacak.",
+    choices:[
+      {label:"Devam et ve sonucu gör.", to:"__ENDING__", delta:+0}
+    ]
+  },
+
+  /* Çeşitli ara sahneler: oyunu uzatıp zenginleştiren bağlantılar */
+  konu_kopmasin:{
+    text:"Konuşma dalgalanıyor ama kopmuyor. İnce bir bağ oluştu.",
+    choices:[
+      {label:"Nazik bir espriyle ısıt.", to:"nazik_espri", delta:+1},
+      {label:"Ciddi bir soru sor.", to:"onu_dinle", delta:+1}
+    ]
+  }
+};
+
+/* Ek sahne ağını uzat (tekrar oynanabilir akış için) */
+link("kahve_teklifi","konu_kopmasin");
+link("yuruyus_teklif","konu_kopmasin");
+link("onu_dinle","denge_son");
+link("duygunu_ac","denge_son");
+link("kutlama","denge_son");
+link("beraber_dinle","denge_son");
+link("yuruyus_derin","denge_son");
+link("film_gecesi","denge_son");
+link("anini_paylas","konu_kopmasin");
+
+function link(from,to){
+  // "from" sahnesine ekstra, düşük etkili bir çıkış daha ekleyelim (çeşitlilik için).
+  if(S[from]){
+    S[from].choices.push({label:"Konuyu farklı bir yere taşı (nazikçe).", to, delta:+0});
+  }
+}
+
+/* =========================
+   MOTOR
+========================= */
+const storyEl  = document.getElementById("storyText");
+const idEl     = document.getElementById("sceneId");
+const choicesEl= document.getElementById("choices");
+const endBox   = document.getElementById("endingBox");
+const pFill    = document.getElementById("progressFill");
+const pText    = document.getElementById("progressText");
+const lFill    = document.getElementById("loveFill");
+const lText    = document.getElementById("loveText");
+
+function render(){
+  endBox.innerHTML = "";
+  const node = S[current];
+  idEl.textContent = "Sahne • " + prettyId(current);
+  storyEl.textContent = node.text;
+
+  // ilerleme (yaklaşık)
+  const seenCount = new Set(visited.concat([current])).size;
+  const prog = Math.min(100, Math.round((seenCount/totalPlayableScenes)*100));
+  pFill.style.width = prog + "%";
+  pText.textContent = prog + "%";
+
+  // sevgi
+  lText.textContent = love;
+  const lovePct = Math.max(0, Math.min(100, Math.round((love+30)/60*100))); // -30..+30 ölçeğini %'ye eşledik
+  lFill.style.width = lovePct + "%";
+
+  // seçimler
+  choicesEl.innerHTML = "";
+  node.choices.forEach(c=>{
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = c.label;
+    b.addEventListener("click", () => choose(c));
+    choicesEl.appendChild(b);
+  });
+}
+
+function choose(choice){
+  visited.push(current);
+  love += choice.delta || 0;
+
+  if(choice.to === "__ENDING__"){
+    showEnding();
+    return;
+  }
+
+  current = choice.to;
+  if(!S[current]){ current = "giris"; } // güvenlik
+  render();
+}
+
+function showEnding(){
+  choicesEl.innerHTML = "";
+  let box = document.createElement("div");
+  let cls = "ending";
+  let title = "";
+  let msg = "";
+
+  if(love >= 12){
+    cls += " good";
+    title = "HARİKA SON 💖";
+    msg = "Dürüstlük, nezaket ve tutarlılığın Ece’nin kalbine dokundu. Sözlere gerek kalmadan elini tutuyor: “İyi ki varsın.”";
+  }else if(love >= 2){
+    cls += " mid";
+    title = "ORTA SON 🙂";
+    msg = "Güzel bir bağ kuruldu. Zamanla daha da güçlenebilir. Ece gülümseyerek: “Devam edelim.”";
+  }else{
+    cls += " bad";
+    title = "KÖTÜ SON 💔";
+    msg = "Mesafe büyüdü. Yine de öğrendiklerinle bir şans daha yaratabilirsin. Bu kez kalbini dinle.";
+  }
+
+  const div = document.createElement("div");
+  div.className = cls;
+  div.innerHTML = `<h3 style="margin:0 0 8px">${title}</h3><p style="margin:0">${msg}</p>`;
+  endBox.appendChild(div);
+
+  // Yeniden denemeyi teşvik eden bir buton
+  const again = document.createElement("button");
+  again.className = "btn";
+  again.style.marginTop = "12px";
+  again.textContent = "Yeniden Dene";
+  again.onclick = restart;
+  endBox.appendChild(again);
+  idEl.textContent = "Final";
+  storyEl.textContent = "Seçimlerin seni buraya getirdi.";
+}
+
+function prettyId(id){
+  return id.replace(/_/g," ").replace(/\b\w/g,m=>m.toUpperCase());
+}
+
+function restart(){
+  love = 0;
+  visited = [];
+  current = "giris";
+  render();
+}
+
+/* Geri butonu */
+document.getElementById("btnBack").addEventListener("click", ()=>{
+  if(!visited.length) return;
+  const prev = visited.pop();
+  current = prev;
+  render();
+});
+document.getElementById("btnRestart").addEventListener("click", restart);
+
+/* Başlat */
+render();
+</script>
+</body>
+</html>
